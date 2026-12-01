@@ -36,14 +36,14 @@ class ACTIONROGUELIKE_API URogueMonsterCorpseSubsystem : public UTickableWorldSu
 {
 	GENERATED_BODY()
 
+public:
+	
 	virtual void Tick(float DeltaTime) override;
 
 	virtual TStatId GetStatId() const override
 	{
 		RETURN_QUICK_DECLARE_CYCLE_STAT(URogueMonsterCorpseSubsystem, STATGROUP_Tickables);
 	}
-
-public:
 	
 	ARogueMonsterCorpse* FetchCorpse(AActor* InActor, URogueMonsterData* MonsterData);
 
