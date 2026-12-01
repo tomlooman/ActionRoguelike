@@ -124,7 +124,7 @@ void URogueAction_ProjectileAttack::AttackDelay_Elapsed()
 			// WIP for data oriented projectiles
 			URogueProjectilesSubsystem* Subsystem = GetWorld()->GetSubsystem<URogueProjectilesSubsystem>();
 			// @todo: move this spawn request to StartAction, in HIDDEN mode, until we reach here, ready to unhide.
-			int32 NewProjectileID = Subsystem->CreateProjectile(HandLocation, ProjRotation.Vector(), ProjectileConfig, InstigatorCharacter);
+			int32 NewProjectileID = Subsystem->CreateProjectile(HandLocation, ProjRotation.Vector(), ProjectileConfig, OwningCharacter);
 #else // Actor-based projectiles
 			FTransform SpawnTM = FTransform(ProjRotation, HandLocation);
 
