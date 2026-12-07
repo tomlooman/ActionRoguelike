@@ -12,7 +12,9 @@
 #include "NiagaraDataChannelFunctionLibrary.h"
 #include "NiagaraFunctionLibrary.h"
 #include "RogueProjectileData.h"
+#include "Core/RogueGameInstance.h"
 #include "Core/RogueGameState.h"
+#include "GameFramework/Character.h"
 #include "ProfilingDebugging/CountersTrace.h"
 
 TRACE_DECLARE_INT_COUNTER(LightweightProjectilesCount, TEXT("Game/DataOnlyProjectileCount"));
@@ -43,7 +45,7 @@ int32 URogueProjectilesSubsystem::CreateProjectile(FVector InPosition, FVector I
 // @todo: rename as this is used 'outside' this class too
 void URogueProjectilesSubsystem::InternalCreateProjectile(FVector InPosition, FVector InDirection, URogueProjectileData* ProjectileConfig, AActor* InstigatorActor, uint32 NewID)
 {
-	TRACE_CPUPROFILER_EVENT_SCOPE(CreateProjectile);
+	TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::CreateProjectile);
 
 	check(ProjectileConfig);
 
@@ -135,7 +137,11 @@ void URogueProjectilesSubsystem::RemoveProjectileID(uint32 IdToRemove)
 
 void URogueProjectilesSubsystem::Tick(float DeltaTime)
 {
-	TRACE_CPUPROFILER_EVENT_SCOPE(UpdateProjectiles);
+#if !USE_DATA_ORIENTED_PROJECTILES
+	return;
+#endif
+	
+	TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::UpdateProjectiles);
 
 	const UWorld* World = GetWorld();
 
@@ -163,7 +169,7 @@ void URogueProjectilesSubsystem::Tick(float DeltaTime)
 	//		so instead we end up only filtering against this when any overlap is found, which currently works well enough
 	
 	{
-		TRACE_CPUPROFILER_EVENT_SCOPE(MoveProjectiles);
+		TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::MoveProjectiles);
 		
 		for (int32 ProjIndex = 0; ProjIndex < ProjectileInstances.Num(); ProjIndex++)
 		{
@@ -262,7 +268,7 @@ void URogueProjectilesSubsystem::Tick(float DeltaTime)
 	}
 	
 	{
-		TRACE_CPUPROFILER_EVENT_SCOPE(ProcessProjectileHits);
+		TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::ProcessProjectileHits);
 
 		for (int i = ProjectileHitIDs.Num() - 1; i >= 0; --i)
 		{
@@ -301,6 +307,10 @@ void URogueProjectilesSubsystem::Tick(float DeltaTime)
 			}
 		}
 	}
+	
+	
+	// Update all enemy hitboxes
+	UpdateEnemyCollisionStates();
 }
 
 
@@ -320,7 +330,7 @@ void URogueProjectilesSubsystem::SpawnImpactFX(const UWorld* World, const FProje
 	}
 #endif
 
-	TRACE_CPUPROFILER_EVENT_SCOPE(InitImpactDecalParticle);
+	TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::InitImpactDecalParticle);
 	
 	if (HitComp && HitComp->bReceivesDecals && HitComp->GetMobility() != EComponentMobility::Type::Movable)
 	{
@@ -362,6 +372,61 @@ bool URogueProjectilesSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	return !IsRunningCommandlet() && World
 		&& (World->WorldType == EWorldType::Game
 			|| World->WorldType == EWorldType::PIE);
+}
+
+void URogueProjectilesSubsystem::UpdateEnemyCollisionStates()
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(Projectiles::UpdateEnemyCollisionStates);
+	
+	URogueGameInstance* GI = GetWorld()->GetGameInstance<URogueGameInstance>();
+	
+	const float LookAheadTime = 0.5f;
+	const float EnemyMaxRadiusSqrd = FMath::Square(100.0f);
+	
+	// @todo: this is the most naive iteration over all enemies and all projectiles, to verify the concept
+	// @todo: can use ParallelFor (or upper level enenmy iteration)
+	// @todo: implement spatial partitioning for projectiles
+	for (TWeakObjectPtr<APawn> Monster : GI->AliveMonsters)
+	{
+		ACharacter* EnemyChar = Cast<ACharacter>(Monster.Get());
+		FVector EnemyLocation = EnemyChar->GetActorLocation();
+
+		bool bAnyNearbyProjectiles = false;
+		for (FProjectileInstance& Projectile : ProjectileInstances)
+		{
+			FVector EndPoint = Projectile.Position + (Projectile.Velocity * LookAheadTime);
+			
+			float DistToSqrd = FMath::PointDistToSegmentSquared(EnemyLocation, Projectile.Position, EndPoint);
+
+			// define some rough estimate for the projectile overlap w/ buffer so we could do it a lower hz.
+			if (DistToSqrd < EnemyMaxRadiusSqrd)
+			{
+				bAnyNearbyProjectiles = true;
+				break;
+			}
+		}
+		
+		
+		USkeletalMeshComponent* MeshComp = EnemyChar->GetMesh();		
+		// skip physicsAsset syncing, should help other parts of the collision update skips
+		MeshComp->KinematicBonesUpdateType = bAnyNearbyProjectiles ? EKinematicBonesUpdateToPhysics::SkipSimulatingBones : EKinematicBonesUpdateToPhysics::SkipAllBones;
+		
+		// Toggle off when no projectiles nearby
+		// @todo: only toggle when not already active, could know based on split arrays for 'active' and 'inactive' enemies rather than tracking bools
+		bool bShouldUpdate = (bAnyNearbyProjectiles == MeshComp->GetBodyInstance()->IsPhysicsDisabled());
+		if (bShouldUpdate)
+		{
+			MeshComp->SetAllBodiesBelowPhysicsDisabled(NAME_None, !bAnyNearbyProjectiles);
+		}
+	
+		DrawDebugBox(GetWorld(), 
+			EnemyLocation, 
+			FVector(50.0f), 
+			bAnyNearbyProjectiles ? FColor::Green : FColor::Red, 
+			false, 
+			0.0f);
+		
+	}
 }
 
 

@@ -63,7 +63,10 @@ ARogueAICharacter::ARogueAICharacter(const FObjectInitializer& ObjectInitializer
 
 	// Enabled on mesh to react to incoming projectiles
 	USkeletalMeshComponent* SkelMesh = GetMesh();
+#if !USE_DATA_ORIENTED_PROJECTILES
+	// Skip overlaps for the data-oriented projectiles, they use overlap queries during moves, and no longer require overlaps on the mesh
 	SkelMesh->SetGenerateOverlapEvents(true);
+#endif
 	// Skip performing overlap queries on the Physics Asset after animation (17 queries in case of our MinionRangedBP)
 	SkelMesh->bUpdateOverlapsOnAnimationFinalize = false;
 	// Skip bones when not visible, may miss anim notifies etc. if animation is skipped so these options must be tested per use case

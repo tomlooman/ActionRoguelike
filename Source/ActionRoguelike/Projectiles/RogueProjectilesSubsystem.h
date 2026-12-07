@@ -83,6 +83,8 @@ public:
 	
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	
+	void UpdateEnemyCollisionStates();
+	
 protected:
 
 	bool HasAuthority() const;
