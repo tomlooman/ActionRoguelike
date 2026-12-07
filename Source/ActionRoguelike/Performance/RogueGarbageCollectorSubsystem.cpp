@@ -30,6 +30,7 @@ void URogueGarbageCollectorSubsystem::CheckIsGCAllowed()
 	for (TWeakObjectPtr<APawn> AliveMonster : GI->AliveMonsters)
 	{	
 		ARogueAICharacter* EnemyMonster = Cast<ARogueAICharacter>(AliveMonster.Get());
+		// @todo: target actor is fetched via AIController that dont exist on clients, we should probably swap to something replicated like a 'InCombat' gameplay tag on the Pawn
 		if (EnemyMonster && IsValid(EnemyMonster->GetTargetActor()))
 		{
 			bAnyMonsterInCombat = true;
