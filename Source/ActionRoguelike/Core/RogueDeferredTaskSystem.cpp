@@ -2,6 +2,7 @@
 
 
 #include "RogueDeferredTaskSystem.h"
+#include "ActionRoguelike.h"
 #include "Containers/Queue.h"
 
 
